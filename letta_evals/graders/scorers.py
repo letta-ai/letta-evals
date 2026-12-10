@@ -78,8 +78,20 @@ def sample_criteria(sample: Sample) -> List[Criterion]:
     return criteria
 
 
-def checklist(sample: Sample, response: ChecklistResponse) -> float:
-    """Weighted share of positive criteria MET, minus negative criteria MET, clipped to [0, 1]."""
+def validate_checklist_verdicts(
+    sample: Sample, response: ChecklistResponse
+) -> tuple[List[Criterion], dict[str, CriterionVerdict]]:
+    """Validate that ``response.criteria`` judges each sample criterion exactly once.
+
+    Returns:
+        A tuple of ``(criteria, verdicts_by_id)`` where ``criteria`` is the parsed
+        list from ``sample_criteria(sample)`` and ``verdicts_by_id`` maps each
+        criterion id to its ``CriterionVerdict``.
+
+    Raises:
+        ValueError: If criteria are invalid or any criterion is missing, unknown,
+            or duplicated in ``response.criteria``.
+    """
     criteria = sample_criteria(sample)
     judged = [v.id for v in response.criteria]
     expected = {c.id for c in criteria}
@@ -92,8 +104,14 @@ def checklist(sample: Sample, response: ChecklistResponse) -> float:
         problems.append(f"duplicated {duplicated}")
     if problems:
         raise ValueError(f"each criterion must be judged exactly once: {'; '.join(problems)}")
+    return criteria, {v.id: v for v in response.criteria}
 
-    met = {v.id for v in response.criteria if v.verdict == "MET"}
+
+def checklist(sample: Sample, response: ChecklistResponse) -> float:
+    """Weighted share of positive criteria MET, minus negative criteria MET, clipped to [0, 1]."""
+    criteria, verdicts = validate_checklist_verdicts(sample, response)
+
+    met = {cid for cid, v in verdicts.items() if v.verdict == "MET"}
     positive = sum(c.weight for c in criteria if c.weight > 0)
     earned = sum(c.weight for c in criteria if c.id in met)
     return min(1.0, max(0.0, earned / positive))
