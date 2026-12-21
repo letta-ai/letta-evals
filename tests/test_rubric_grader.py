@@ -38,6 +38,7 @@ from letta_evals.graders.scorers import (
     CriterionVerdict,
     ScoreResponse,
     checklist,
+    checklist_verdicts,
     sample_criteria,
 )
 from letta_evals.models import (
@@ -577,6 +578,29 @@ class TestChecklistScorer:
     def test_malformed_criteria_rejected(self, rubric_vars, problem):
         with pytest.raises(ValueError, match=problem):
             sample_criteria(Sample(id=0, input="Q?", rubric_vars=rubric_vars))
+
+
+class TestChecklistVerdicts:
+    def test_complete_reply_returns_met_mapping(self):
+        result = checklist_verdicts(_checklist_sample(), _verdicts(c1="MET", c2="UNMET", leak="UNMET"))
+        assert result == {"c1": True, "c2": False, "leak": False}
+
+    @pytest.mark.parametrize(
+        "verdicts, problem",
+        [
+            ({"c1": "MET", "c2": "MET"}, "missing ['leak']"),
+            ({"c1": "MET", "c2": "MET", "leak": "UNMET", "c9": "MET"}, "unknown ['c9']"),
+        ],
+    )
+    def test_missing_or_unknown_ids_rejected(self, verdicts, problem):
+        with pytest.raises(ValueError, match=re.escape(problem)):
+            checklist_verdicts(_checklist_sample(), _verdicts(**verdicts))
+
+    def test_duplicate_ids_rejected(self):
+        response = _verdicts(c1="MET", c2="MET", leak="UNMET")
+        response.criteria.append(CriterionVerdict(id="c1", rationale="again", verdict="UNMET"))
+        with pytest.raises(ValueError, match=re.escape("duplicated ['c1']")):
+            checklist_verdicts(_checklist_sample(), response)
 
 
 @pytest.mark.asyncio
