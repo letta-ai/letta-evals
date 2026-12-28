@@ -11,6 +11,8 @@ sandbox:
   secrets: [letta-api-key, openai-key]
   cpu: 2
   memory_mb: 4096
+  timeout_sec: 1800
+  idle_timeout_sec: 300
 ```
 
 `image` is optional. When unset, the driver builds the system base in
@@ -51,6 +53,20 @@ instead of executing in-process, the runner creates a Modal sandbox,
 uploads the entire suite directory tree to `/mnt/suite/`, execs
 `letta-evals run --sample ...` inside the sandbox, and round-trips the
 final `SampleResult` JSON back.
+
+## Resources and timeouts
+
+`cpu` and `memory_mb` set hard limits (default 2 cores and 2048 MiB).
+The driver requests 0.125 cores and 128 MiB, or the memory limit if lower.
+[Modal bills the greater of the request and actual usage](https://modal.com/docs/guide/sandbox-resources#pay-for-what-you-use)
+for each resource. If an existing suite relied on bursting above its configured
+values, raise the limits to avoid CPU throttling or out-of-memory termination.
+
+Modal stops a sandbox after `idle_timeout_sec` seconds of inactivity (default
+300). A [running command counts as activity](https://modal.com/docs/guide/sandbox-lifecycle#idle-timeouts),
+even while it waits for a model response. For large uploads, increase the
+idle timeout or set `idle_timeout_sec: null` to disable it. The hard lifetime
+limit (`timeout_sec`, default 1800 seconds) always applies.
 
 ## When to use this
 
