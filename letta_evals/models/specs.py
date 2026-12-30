@@ -212,10 +212,12 @@ class ModalSandboxSpec(BaseModel):
             "files, the global gitignore, and .git/info/exclude are not consulted."
         ),
     )
-    cpu: int = Field(default=2, description="vCPU count for the sandbox")
-    memory_mb: int = Field(default=2048, description="Memory in MiB for the sandbox")
-    timeout_sec: int = Field(default=1800, description="Hard sandbox timeout in seconds")
-    idle_timeout_sec: Optional[int] = Field(default=None, description="Idle timeout (seconds) before auto-termination")
+    cpu: int = Field(default=2, gt=0, description="Maximum CPU cores for the sandbox")
+    memory_mb: int = Field(default=2048, gt=0, description="Maximum memory in MiB for the sandbox")
+    timeout_sec: int = Field(default=1800, gt=0, description="Hard sandbox timeout in seconds")
+    idle_timeout_sec: Optional[int] = Field(
+        default=300, gt=0, description="Seconds of inactivity before termination. Set to null to disable."
+    )
     block_network: bool = Field(default=False, description="If True, the sandbox is created without network access")
     app_name: str = Field(default="letta-evals", description="Modal App name to attach sandboxes to")
 

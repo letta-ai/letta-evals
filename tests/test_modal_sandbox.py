@@ -52,6 +52,7 @@ class TestModalSandboxSpec:
         assert spec.cpu == 2
         assert spec.memory_mb == 2048
         assert spec.timeout_sec == 1800
+        assert spec.idle_timeout_sec == 300
         assert spec.block_network is False
         assert spec.app_name == "letta-evals"
         assert spec.secrets == []
@@ -59,6 +60,11 @@ class TestModalSandboxSpec:
         assert spec.volumes == {}
         assert spec.project_root is None
         assert spec.respect_gitignore is True
+
+    @pytest.mark.parametrize("field", ["cpu", "memory_mb", "timeout_sec", "idle_timeout_sec"])
+    def test_resource_and_timeout_values_must_be_positive(self, field):
+        with pytest.raises(ValueError, match=field):
+            ModalSandboxSpec(image="img:1", **{field: 0})
 
     def test_bundled_image_requires_both_pins(self):
         with pytest.raises(ValueError, match="requires both"):
@@ -283,6 +289,52 @@ def _install_fake_modal(monkeypatch):
 
     monkeypatch.setitem(sys.modules, "modal", fake_modal)
     return fake_modal
+
+
+class TestModalDriverResources:
+    @pytest.mark.asyncio
+    async def test_default_requests_limits_and_timeouts(self, monkeypatch):
+        fake_modal = _install_fake_modal(monkeypatch)
+        spec = ModalSandboxSpec(image="img:1")
+        await ModalSandbox(spec, session_id="unit-defaults").start()
+
+        kwargs = fake_modal.Sandbox.create.aio.await_args.kwargs
+        assert kwargs["cpu"] == (0.125, 2)
+        assert kwargs["memory"] == (128, 2048)
+        assert kwargs["timeout"] == 1800
+        assert kwargs["idle_timeout"] == 300
+
+    @pytest.mark.asyncio
+    async def test_suite_overrides_set_caps_and_timeouts(self, monkeypatch):
+        fake_modal = _install_fake_modal(monkeypatch)
+        suite = SuiteSpec.from_yaml(_minimal_suite_yaml(cpu=4, memory_mb=8192, timeout_sec=600, idle_timeout_sec=90))
+        await ModalSandbox(suite.sandbox, session_id="unit-overrides").start()
+
+        kwargs = fake_modal.Sandbox.create.aio.await_args.kwargs
+        assert kwargs["cpu"] == (0.125, 4)
+        assert kwargs["memory"] == (128, 8192)
+        assert kwargs["timeout"] == 600
+        assert kwargs["idle_timeout"] == 90
+
+    @pytest.mark.asyncio
+    async def test_idle_timeout_does_not_exceed_lifetime(self, monkeypatch):
+        fake_modal = _install_fake_modal(monkeypatch)
+        spec = ModalSandboxSpec(image="img:1", timeout_sec=60)
+        await ModalSandbox(spec, session_id="unit-short").start()
+
+        kwargs = fake_modal.Sandbox.create.aio.await_args.kwargs
+        assert kwargs["idle_timeout"] == kwargs["timeout"] == 60
+
+    @pytest.mark.asyncio
+    async def test_small_memory_and_explicit_idle_opt_out(self, monkeypatch):
+        fake_modal = _install_fake_modal(monkeypatch)
+        spec = ModalSandboxSpec(image="img:1", memory_mb=64, idle_timeout_sec=None)
+        await ModalSandbox(spec, session_id="unit-small").start()
+
+        kwargs = fake_modal.Sandbox.create.aio.await_args.kwargs
+        assert kwargs["memory"] == (64, 64)
+        assert "idle_timeout" not in kwargs
+        assert kwargs["timeout"] == 1800
 
 
 class TestModalDriverAuth:

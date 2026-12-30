@@ -120,15 +120,16 @@ class ModalSandbox(AbstractSandbox):
         create_kwargs = dict(
             app=app,
             image=image,
-            cpu=self.spec.cpu,
-            memory=self.spec.memory_mb,
+            # Request Modal's default minimums and burst up to the suite's limits.
+            cpu=(0.125, self.spec.cpu),
+            memory=(min(128, self.spec.memory_mb), self.spec.memory_mb),
             timeout=self.spec.timeout_sec,
             block_network=self.spec.block_network,
             secrets=secrets,
             volumes=volumes,
         )
         if self.spec.idle_timeout_sec is not None:
-            create_kwargs["idle_timeout"] = self.spec.idle_timeout_sec
+            create_kwargs["idle_timeout"] = min(self.spec.idle_timeout_sec, self.spec.timeout_sec)
 
         try:
             self._sandbox = await modal.Sandbox.create.aio(**create_kwargs)
