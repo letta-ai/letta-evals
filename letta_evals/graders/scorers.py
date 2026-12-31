@@ -78,8 +78,9 @@ def sample_criteria(sample: Sample) -> List[Criterion]:
     return criteria
 
 
-def checklist(sample: Sample, response: ChecklistResponse) -> float:
-    """Weighted share of positive criteria MET, minus negative criteria MET, clipped to [0, 1]."""
+def checklist_verdicts(sample: Sample, response: ChecklistResponse) -> Dict[str, bool]:
+    """Check that every criterion in rubric_vars["criteria"] is judged exactly once
+    and return {criterion id: MET}. Raises ValueError otherwise, so the judge is asked again."""
     criteria = sample_criteria(sample)
     judged = [v.id for v in response.criteria]
     expected = {c.id for c in criteria}
@@ -92,10 +93,15 @@ def checklist(sample: Sample, response: ChecklistResponse) -> float:
         problems.append(f"duplicated {duplicated}")
     if problems:
         raise ValueError(f"each criterion must be judged exactly once: {'; '.join(problems)}")
+    return {v.id: v.verdict == "MET" for v in response.criteria}
 
-    met = {v.id for v in response.criteria if v.verdict == "MET"}
+
+def checklist(sample: Sample, response: ChecklistResponse) -> float:
+    """Weighted share of positive criteria MET, minus negative criteria MET, clipped to [0, 1]."""
+    criteria = sample_criteria(sample)
+    verdicts = checklist_verdicts(sample, response)
     positive = sum(c.weight for c in criteria if c.weight > 0)
-    earned = sum(c.weight for c in criteria if c.id in met)
+    earned = sum(c.weight for c in criteria if verdicts[c.id])
     return min(1.0, max(0.0, earned / positive))
 
 

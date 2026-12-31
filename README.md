@@ -229,6 +229,16 @@ graders:
 
 If the reply doesn't match the format, the scorer raises `ValueError` (the checklist scorer does when a criterion is missing, repeated or unknown), or there's no reply, the judge is asked again, up to 3 calls in all. A `response_format` can't contain a `dict` field or refer to itself: Anthropic can't serve either. Both are rejected before the run.
 
+A custom scorer that reuses `ChecklistResponse` can call `checklist_verdicts(sample, response)` to validate that every criterion in `rubric_vars["criteria"]` was judged once and get `{criterion_id: met}`:
+
+```python
+from letta_evals.graders.scorers import ChecklistResponse, checklist_verdicts
+
+def all_required_met(sample, response: ChecklistResponse) -> float:
+    verdicts = checklist_verdicts(sample, response)
+    return 1.0 if all(verdicts.values()) else 0.0
+```
+
 Use `letta-evals list-graders` and `letta-evals list-extractors` for built-ins. You can register custom Python graders, extractors, setup hooks, and agent factories with decorators; see [`examples/custom-tool-grader-and-extractor/`](examples/custom-tool-grader-and-extractor/) and [`examples/programmatic-agent-creation/`](examples/programmatic-agent-creation/).
 
 ### Rewards
